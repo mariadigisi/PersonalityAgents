@@ -232,11 +232,15 @@ def _print_single_result(r: EvalResult) -> None:
 
 
 def print_final_report(results: List[EvalResult]) -> None:
-    total   = len(results)
+    total = len(results)
+    if total == 0:
+        print("\n⚠️  No agents tested — nothing to report.\n")
+        return
+
     perfect = sum(1 for r in results if r.match)
     partial = sum(1 for r in results if not r.match and r.partial_match >= 3)
     wrong   = total - perfect - partial
-    avg_dim = sum(r.partial_match for r in results) / total if total else 0.0
+    avg_dim = sum(r.partial_match for r in results) / total
 
     print("\n" + "█"*55)
     print("  FINAL BENCHMARK REPORT — MBTI AGENT ACCURACY")
@@ -265,14 +269,35 @@ def run_all_tests(mbti_filter: Optional[List[str]] = None) -> List[EvalResult]:
 
     Args:
         mbti_filter: List of MBTI type strings to filter evaluation (e.g., ["INTJ", "ENFP"]).
+                     Matching is case-insensitive.
+
+    Raises:
+        ValueError: if the filter contains types that match no known profile.
     """
-    print("🤖 Initializing TinyTroupe agent instances ...\n")
-    agents = create_all_agents()
+    # Normalizza il filtro (case-insensitive, rimuove spazi)
+    normalized_filter: Optional[List[str]] = None
+    if mbti_filter is not None:
+        normalized_filter = [t.strip().upper() for t in mbti_filter]
+
+        known_types = {p["mbti"] for p in MBTI_PROFILES}
+        unknown = [t for t in normalized_filter if t not in known_types]
+        if unknown:
+            raise ValueError(
+                f"Unknown MBTI type(s): {unknown}. "
+                f"Valid types: {sorted(known_types)}"
+            )
 
     profiles_to_test = [
         p for p in MBTI_PROFILES
-        if mbti_filter is None or p["mbti"] in mbti_filter
+        if normalized_filter is None or p["mbti"] in normalized_filter
     ]
+
+    if not profiles_to_test:
+        raise ValueError("No agent profiles selected for evaluation.")
+
+    # Solo ora, dopo la validazione, creiamo gli agenti
+    print("🤖 Initializing TinyTroupe agent instances ...\n")
+    agents = create_all_agents()
 
     print(f"\n🧪 Starting evaluation across {len(profiles_to_test)} agent profiles ...")
     results: List[EvalResult] = []
